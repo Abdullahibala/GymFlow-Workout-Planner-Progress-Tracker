@@ -7,7 +7,7 @@ import streamlit as st
 
 import analytics
 from storage import StorageError, load_data
-from views import progress_ui as ui
+import ui
 
 ui.inject_style()
 ui.page_header("Dashboard", "Your week, your strength and your latest sessions")
