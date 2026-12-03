@@ -263,7 +263,7 @@ def render() -> None:
 
         submitted = st.form_submit_button("Save workout", type="primary")
 
-   if not submitted or plan_changed:
+    if not submitted or plan_changed:
         return
 
     if workout_date > date.today():
