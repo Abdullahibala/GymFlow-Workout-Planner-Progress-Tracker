@@ -16,6 +16,7 @@ from storage import StorageError, clean_name, load_data, name_key, new_id, updat
 # Session-state keys.
 ROUTINE_KEY = "logger_routine_id"
 DRAFT_KEY = "logger_draft_id"
+PLAN_KEY = "logger_draft_plan"
 FLASH_KEY = "logger_flash"
 
 
@@ -28,6 +29,7 @@ class StaleRoutineError(Exception):
 def _new_draft() -> str:
     """Mint one workout ID for the draft now on screen."""
     st.session_state[DRAFT_KEY] = new_id()
+    st.session_state.pop(PLAN_KEY, None)
     return st.session_state[DRAFT_KEY]
 
 
@@ -42,6 +44,27 @@ def _reset_draft_if_routine_changed(routine_id: str) -> None:
     if st.session_state.get(ROUTINE_KEY) != routine_id:
         st.session_state[ROUTINE_KEY] = routine_id
         _new_draft()
+def _reset_draft_if_plan_changed(signature: tuple) -> bool:
+    """Start a fresh draft when the plan changed while the form was open.
+
+    Widget keys carry the row's position, so a plan that gains or loses a set
+    shifts the typed values onto different rows: a Bench Press set would be
+    saved under Push-up. Comparing the plan the draft was drawn from against
+    the plan as it is now is the only comparison that can detect this. The
+    signature recomputed at save time cannot, because by then it is built from
+    the changed plan and is compared with itself.
+
+    Returns True when the draft was reloaded, meaning this run must not save.
+    """
+    remembered = st.session_state.get(PLAN_KEY)
+    if remembered is None:
+        st.session_state[PLAN_KEY] = signature
+        return False
+    if remembered == signature:
+        return False
+    _new_draft()
+    st.session_state[PLAN_KEY] = signature
+    return True
 
 
 # --- plan -> rows ---
@@ -183,8 +206,15 @@ def render() -> None:
 
     routine = next(item for item in routines if item["id"] == selected_id)
     signature = _plan_signature(routine)
+    plan_changed = _reset_draft_if_plan_changed(signature)
     rows = _plan_rows(routine)
     draft_id = _draft_id()
+
+    if plan_changed:
+        st.warning(
+            "This routine's plan changed in the Workout Planner, so the form "
+            "was reloaded. Enter your sets again."
+        )
 
     with st.form(f"logger_form_{draft_id}"):
         workout_date = st.date_input(
@@ -233,7 +263,7 @@ def render() -> None:
 
         submitted = st.form_submit_button("Save workout", type="primary")
 
-    if not submitted:
+   if not submitted or plan_changed:
         return
 
     if workout_date > date.today():
